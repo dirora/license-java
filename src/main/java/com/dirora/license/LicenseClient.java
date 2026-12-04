@@ -49,6 +49,7 @@ public final class LicenseClient {
     private final String tenant;
     private final TokenVerifier verifier;
     private final String productId;
+    private final String sku;
     private final String baseUrl;
     private final String fingerprint;
     private final String machineLabel;
@@ -71,6 +72,7 @@ public final class LicenseClient {
         keys.addAll(b.extraKeys);
         verifier = new TokenVerifier(keys);
         productId = b.productId;
+        sku = b.sku;
         baseUrl = b.baseUrl.replaceAll("/+$", "");
         fingerprint = b.fingerprint != null && !b.fingerprint.isEmpty() ? b.fingerprint : Machine.fingerprint(tenant);
         machineLabel = b.machineLabel != null ? b.machineLabel : Machine.hostLabel();
@@ -250,8 +252,11 @@ public final class LicenseClient {
 
     /** Begin signing this machine in with a customer account: show userCode and open verificationUrl. */
     public SignIn startSignIn() throws IOException {
-        if (productId == null || productId.isEmpty()) throw new IllegalStateException("productId is required for sign-in");
-        JsonNode d = postData("/device/start", clientInfo(JSON.createObjectNode().put("product_id", productId), null));
+        ObjectNode product = JSON.createObjectNode();
+        if (productId != null && !productId.isEmpty()) product.put("product_id", productId);
+        else if (sku != null && !sku.isEmpty()) product.put("sku", sku);
+        else throw new IllegalStateException("productId or sku is required for sign-in");
+        JsonNode d = postData("/device/start", clientInfo(product, null));
         return new SignIn(d.path("device_code").asText(), d.path("user_code").asText(), d.path("verification_url").asText(),
                 d.path("expires_in").asInt(), d.path("interval").asInt(), now.get());
     }
@@ -398,6 +403,7 @@ public final class LicenseClient {
         private final String publicKeyHex;
         private final List<String> extraKeys = new ArrayList<>();
         private String productId;
+        private String sku;
         private String baseUrl = DEFAULT_BASE_URL;
         private String fingerprint;
         private String machineLabel;
@@ -417,6 +423,9 @@ public final class LicenseClient {
         public Builder extraPublicKey(String hex) { extraKeys.add(hex); return this; }
         /** Product id: trials and sign-in need it. */
         public Builder productId(String v) { productId = v; return this; }
+        /** Sign-in only, used when productId is empty: names the product by its SKU
+         *  (it stays the same when the shop renames the product). */
+        public Builder sku(String v) { sku = v; return this; }
         public Builder baseUrl(String v) { baseUrl = v; return this; }
         public Builder fingerprint(String v) { fingerprint = v; return this; }
         public Builder machineLabel(String v) { machineLabel = v; return this; }

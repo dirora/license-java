@@ -61,6 +61,8 @@ class LicenseClientTest {
         final Set<String> seats = new HashSet<>(), seen = new HashSet<>();
         long used;
         String deviceFp = "";
+        /** How the last sign-in named the product: "product_id=… sku=…". */
+        volatile String signInFor = "";
 
         FakeApi() throws Exception {
             kp = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
@@ -106,7 +108,7 @@ class LicenseClientTest {
             Instant now = Instant.now();
             Duration valid = floating ? Duration.ofMinutes(10) : Duration.ofHours(48);
             return sign(JSON.createObjectNode().put("v", 2).put("status", "valid").put("machine_fingerprint", fp).put("nonce", nonce)
-                    .put("updates_policy", "lifetime").put("license_model", floating ? "floating" : "node_locked").put("auth", auth)
+                    .put("updates_policy", "lifetime").put("license_model", floating ? "floating" : "node_locked").put("auth", auth).put("sku", "PLAN-PRO")
                     .put("issued_at", now.toString()).put("checkin_after", now.plus(valid.dividedBy(2)).toString()).put("valid_until", now.plus(valid).toString()));
         }
 
@@ -137,6 +139,7 @@ class LicenseClientTest {
                 }
                 case "/device/start" -> {
                     deviceFp = fp;
+                    signInFor = "product_id=" + b.path("product_id").asText() + " sku=" + b.path("sku").asText();
                     return data(JSON.createObjectNode().put("device_code", "dev-1").put("user_code", "ABCD-EFGH")
                             .put("verification_url", "https://shop/account/device").put("expires_in", 900).put("interval", 0));
                 }
@@ -226,8 +229,23 @@ class LicenseClientTest {
         api.approved = true;
         Token tok = c.waitForSignIn(s);
         assertEquals("user", tok.auth);
+        assertEquals("PLAN-PRO", tok.sku);
+        assertEquals("product_id=p-1 sku=", api.signInFor);
         assertTrue(c.signedIn() && c.check().canRun());
         assertTrue(make(api, "fp-1", cache, Duration.ZERO).signedIn());
+        api.srv.stop(0);
+    }
+
+    @Test
+    void signInBySku(@TempDir Path dir) throws Exception {
+        FakeApi api = new FakeApi();
+        LicenseClient c = LicenseClient.builder("shop", api.pubHex).baseUrl(api.base()).fingerprint("fp-s").sku("PLAN-FREE")
+                .cachePath(dir.resolve("s.json")).timeout(Duration.ofSeconds(2)).build();
+        c.startSignIn();
+        assertEquals("product_id= sku=PLAN-FREE", api.signInFor);
+        LicenseClient none = LicenseClient.builder("shop", api.pubHex).baseUrl(api.base()).fingerprint("fp-n")
+                .cachePath(dir.resolve("n.json")).timeout(Duration.ofSeconds(2)).build();
+        assertThrows(IllegalStateException.class, none::startSignIn);
         api.srv.stop(0);
     }
 

@@ -36,6 +36,8 @@ public final class Token {
     @JsonProperty("seats") public int seats;
     /** Activated with a licence file; no check-ins. */
     @JsonProperty("offline") public boolean offline;
+    /** SKU of the licence's current plan; null when the product has none. */
+    @JsonProperty("sku") public String sku;
 
     private static Instant parse(String s) {
         if (s == null || s.isEmpty()) return null;
